@@ -1,4 +1,4 @@
-import type { AppState } from '../state/AppState';
+import { defaultState, type AppState } from '../state/AppState';
 import { downloadBlob } from './buildDocx';
 
 /** 存檔格式識別與版本，供日後載入時判斷相容性 */
@@ -50,4 +50,38 @@ export function downloadSave(state: AppState): string {
   const blob = new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
   downloadBlob(blob, name);
   return name;
+}
+
+/** 解析存檔文字，驗證後回傳可用的 AppState（缺少的欄位以預設值補齊） */
+export function parseSaveFile(text: string): AppState {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new Error('檔案不是有效的 JSON。');
+  }
+  if (!raw || typeof raw !== 'object') throw new Error('存檔內容格式不正確。');
+
+  const obj = raw as Partial<SaveFile> & Record<string, unknown>;
+  if (obj.format !== SAVE_FORMAT) throw new Error('這不是本程式的存檔檔。');
+  if (typeof obj.version !== 'number') throw new Error('存檔缺少版本資訊。');
+  if (obj.version > SAVE_VERSION) {
+    throw new Error(`存檔版本 ${obj.version} 高於本程式支援的 ${SAVE_VERSION}，請更新程式。`);
+  }
+
+  const s = obj.state as Partial<AppState> | undefined;
+  if (!s || typeof s !== 'object') throw new Error('存檔內容缺少 state。');
+  if (!s.project || typeof s.project !== 'object') throw new Error('存檔缺少工程基本資料。');
+
+  return {
+    ...defaultState,
+    ...s,
+    project: { ...defaultState.project, ...s.project },
+    scGroups: Array.isArray(s.scGroups) ? s.scGroups : defaultState.scGroups,
+    vd: s.vd && Array.isArray(s.vd.groups) ? s.vd : defaultState.vd,
+    pf: Array.isArray(s.pf) ? s.pf : defaultState.pf,
+    pfHV: s.pfHV ?? null,
+    grNets: Array.isArray(s.grNets) ? s.grNets : defaultState.grNets,
+    rooms: Array.isArray(s.rooms) ? s.rooms : defaultState.rooms,
+  };
 }

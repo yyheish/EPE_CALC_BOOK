@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { AppStateProvider, useAppState } from './state/AppState';
 import { buildDocx, downloadBlob } from './report/buildDocx';
-import { downloadSave } from './report/saveFile';
+import { downloadSave, parseSaveFile } from './report/saveFile';
 import ProjectInfoSection from './sections/ProjectInfo';
 import ShortCircuitSection from './sections/ShortCircuit';
 import VoltageDropSection from './sections/VoltageDrop';
@@ -22,9 +22,10 @@ const MODULES: Array<{ id: ModuleId; no: string; label: string; sub: string }> =
 ];
 
 function Shell() {
-  const { state } = useAppState();
+  const { state, setState } = useAppState();
   const [mod, setMod] = useState<ModuleId>('project');
   const [exporting, setExporting] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const onExport = async () => {
     setExporting(true);
@@ -48,6 +49,20 @@ function Shell() {
     }
   };
 
+  const onLoadFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const next = parseSaveFile(await file.text());
+      if (!confirm(`載入「${next.project.name || '未命名工程'}」將覆蓋目前資料，確定嗎？`)) return;
+      setState(next);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '載入失敗。');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const current = MODULES.find((m) => m.id === mod)!;
 
   return (
@@ -67,6 +82,14 @@ function Shell() {
               <b>{current.no}</b>
               {current.label}
             </span>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".json,application/json"
+              style={{ display: 'none' }}
+              onChange={onLoadFile}
+            />
+            <button className="v5-save" onClick={() => fileRef.current?.click()}>載入</button>
             <button className="v5-save" onClick={onSave}>存檔</button>
             <button className="v5-export" onClick={onExport} disabled={exporting}>
               {exporting ? '產生中…' : '匯出 Word'}

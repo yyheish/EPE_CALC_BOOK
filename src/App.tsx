@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import { AppStateProvider, useAppState } from './state/AppState';
 import { buildDocx, downloadBlob } from './report/buildDocx';
-import { downloadSave } from './report/saveFile';
+import { downloadSave, parseSaveFile } from './report/saveFile';
 import ProjectInfoSection from './sections/ProjectInfo';
 import ShortCircuitSection from './sections/ShortCircuit';
 import VoltageDropSection from './sections/VoltageDrop';
@@ -21,9 +21,10 @@ const MODULES: Array<{ id: ModuleId; no: string; label: string; sub: string }> =
 ];
 
 function Shell() {
-  const { state } = useAppState();
+  const { state, setState } = useAppState();
   const [mod, setMod] = useState<ModuleId>('project');
   const [exporting, setExporting] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
   const onExport = async () => {
     setExporting(true);
@@ -47,43 +48,71 @@ function Shell() {
     }
   };
 
+  const onLoadFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const next = parseSaveFile(await file.text());
+      if (!confirm(`載入「${next.project.name || '未命名工程'}」將覆蓋目前資料，確定嗎？`)) return;
+      setState(next);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : '載入失敗。');
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const current = MODULES.find((m) => m.id === mod)!;
+
   return (
     <div className="min-h-screen bg-[#f2f2f2] text-neutral-900">
       {/* ===== Header ===== */}
       <header className="sticky top-0 z-30 border-b border-neutral-900 bg-[#f2f2f2]/95 backdrop-blur">
-        <div className="mx-auto max-w-[1440px] px-4 sm:px-6">
-          <div className="flex items-center justify-between gap-3 h-14 sm:h-16">
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="font-mono text-[10px] font-bold tracking-[0.22em] uppercase border border-neutral-900 px-1.5 py-0.5 select-none">
-                EE·CALC
-              </span>
-              <h1 className="truncate text-[15px] sm:text-[17px] font-bold tracking-tight">
-                電機技師計算書系統
-              </h1>
-              <span className="hidden md:inline font-mono text-[11px] text-neutral-400 truncate">
-                / {state.project.name}
-              </span>
-              <span className="hidden lg:inline text-[11px] text-neutral-400 whitespace-nowrap">
-                ｜本程式由謝曜宇電機技師設計
-              </span>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={onSave}
-                className="min-h-[44px] px-4 border border-neutral-900 text-[13px] font-bold tracking-[0.08em] hover:bg-neutral-900 hover:text-white transition-colors"
-              >
-                存檔
-              </button>
-              <button
-                type="button"
-                onClick={onExport}
-                disabled={exporting}
-                className="min-h-[44px] px-4 sm:px-6 bg-neutral-900 text-white text-[13px] font-bold tracking-[0.08em] hover:bg-neutral-700 disabled:opacity-50 transition-colors"
-              >
-                {exporting ? '產生中…' : '匯出 Word 計算書'}
-              </button>
-            </div>
+        <div className="flex items-center justify-between gap-3 h-14 px-4 sm:px-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="font-mono text-[10px] font-bold tracking-[0.22em] uppercase border border-neutral-900 px-1.5 py-0.5 select-none">
+              EE·CALC
+            </span>
+            <h1 className="truncate text-[15px] sm:text-[17px] font-bold tracking-tight">
+              電機技師計算書系統
+            </h1>
+            <span className="hidden md:inline font-mono text-[11px] text-neutral-400 truncate">
+              / {state.project.name}
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="hidden lg:inline font-mono text-[11px] text-neutral-500 whitespace-nowrap mr-2">
+              {current.no} — {current.label}
+            </span>
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".json,application/json"
+              style={{ display: 'none' }}
+              onChange={onLoadFile}
+            />
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              className="min-h-[44px] px-3 sm:px-4 border border-neutral-900 text-[13px] font-bold tracking-[0.08em] hover:bg-neutral-900 hover:text-white transition-colors"
+            >
+              載入
+            </button>
+            <button
+              type="button"
+              onClick={onSave}
+              className="min-h-[44px] px-3 sm:px-4 border border-neutral-900 text-[13px] font-bold tracking-[0.08em] hover:bg-neutral-900 hover:text-white transition-colors"
+            >
+              存檔
+            </button>
+            <button
+              type="button"
+              onClick={onExport}
+              disabled={exporting}
+              className="min-h-[44px] px-4 sm:px-6 bg-neutral-900 text-white text-[13px] font-bold tracking-[0.08em] hover:bg-neutral-700 disabled:opacity-50 transition-colors"
+            >
+              {exporting ? '產生中…' : '匯出 Word 計算書'}
+            </button>
           </div>
         </div>
         {/* 手機版模組導覽（橫向捲動） */}
@@ -107,29 +136,37 @@ function Shell() {
         </nav>
       </header>
 
-      {/* ===== Body ===== */}
-      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 py-6 sm:py-8 lg:grid lg:grid-cols-[230px_minmax(0,1fr)] lg:gap-8">
-        {/* 桌機版側欄 */}
+      {/* ===== Body：深色側欄 + 主內容 ===== */}
+      <div className="lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
+        {/* 桌機版深色側欄（全高固定） */}
         <aside className="hidden lg:block">
-          <nav className="sticky top-24 border border-neutral-300 bg-white">
-            {MODULES.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setMod(m.id)}
-                className={
-                  'w-full text-left px-4 py-3.5 border-b border-neutral-200 last:border-b-0 transition-colors group ' +
-                  (mod === m.id ? 'bg-neutral-900 text-white' : 'hover:bg-neutral-50')
-                }
-              >
-                <span className={'block font-mono text-[10px] tracking-[0.2em] ' + (mod === m.id ? 'text-neutral-400' : 'text-neutral-400')}>
-                  {m.no} — {m.sub}
-                </span>
-                <span className="block text-[15px] font-bold mt-0.5">{m.label}</span>
-              </button>
-            ))}
-            <div className="px-4 py-3 bg-neutral-50 border-t border-neutral-200">
-              <p className="text-[10px] leading-relaxed text-neutral-400">
+          <nav className="sticky top-14 h-[calc(100vh-3.5rem)] flex flex-col bg-neutral-900 text-neutral-400 overflow-y-auto">
+            <p className="px-4 pt-4 pb-2 font-mono text-[10px] tracking-[0.22em] uppercase text-neutral-500">
+              計算模組
+            </p>
+            {MODULES.map((m) => {
+              const on = mod === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setMod(m.id)}
+                  className={
+                    'w-full text-left px-4 py-3 border-l-2 transition-colors ' +
+                    (on
+                      ? 'border-amber-400 bg-neutral-800 text-white'
+                      : 'border-transparent hover:bg-neutral-800/60 hover:text-neutral-200')
+                  }
+                >
+                  <span className={'block font-mono text-[10px] tracking-[0.18em] ' + (on ? 'text-amber-400' : 'text-neutral-500')}>
+                    {m.no} — {m.sub}
+                  </span>
+                  <span className="block text-[15px] font-bold mt-0.5">{m.label}</span>
+                </button>
+              );
+            })}
+            <div className="mt-auto px-4 py-3 border-t border-neutral-800">
+              <p className="text-[10px] leading-relaxed text-neutral-500">
                 資料僅暫存於此瀏覽器，
                 <br />
                 清除瀏覽資料將一併移除。
@@ -139,7 +176,7 @@ function Shell() {
         </aside>
 
         {/* 主內容 */}
-        <main className="min-w-0">
+        <main className="min-w-0 px-4 sm:px-6 py-6 sm:py-8 max-w-[1200px]">
           {mod === 'project' && <ProjectInfoSection />}
           {mod === 'sc' && <ShortCircuitSection />}
           {mod === 'vd' && <VoltageDropSection />}

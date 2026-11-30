@@ -13,16 +13,26 @@ npm run dev
 
 打開終端機顯示的網址（預設 http://localhost:3000）。
 
-## 存檔
+## 存檔與載入
 
-右上角「存檔」會下載一份 JSON：
+右上角：
 
-```
-<案件名稱>_存檔_YYYYMMDD-HHmm.json
-```
+- **存檔**：下載 JSON，檔名自動取「工程名稱」
+  ```
+  <案件名稱>_存檔_YYYYMMDD-HHmm.json
+  ```
+- **載入**：選擇先前存出的 JSON，確認後覆蓋目前資料
 
-內容包含全部輸入（專案資料、短路群組、壓降、功因、接地、照度），
-檔名自動取自「工程基本資料 → 工程名稱」，並已過濾 Windows 不允許的字元。
+存檔包含全部輸入（專案、短路群組、壓降、功因、接地、照度）。
+檔名會過濾 Windows 不允許的字元；空白名稱以「未命名工程」代替。
+
+載入時會檢查：
+
+- 是否為本程式的存檔（`format: ee-calc-book`）
+- 版本是否高於程式支援的版本
+- 是否具備 `state` 與工程資料
+
+缺少的陣列欄位會以預設值補齊，不會讓舊存檔把畫面弄壞。
 
 ## 目前入口
 
@@ -32,7 +42,7 @@ npm run dev
 import App from './AppV5.tsx'
 ```
 
-要切回舊介面，改成 `'./App.tsx'` 即可，兩個版本並存（存檔功能兩版都有）。
+要切回舊介面，改成 `'./App.tsx'` 即可，兩個版本並存（存檔／載入兩版都有）。
 
 ## 建置
 
@@ -62,7 +72,7 @@ src/
   data/            導體、變壓器、匯流排等資料
   report/
     buildDocx.ts   Word 匯出
-    saveFile.ts    存檔（JSON）
+    saveFile.ts    存檔／載入（JSON）
   state/           全域狀態（localStorage）
 src-tauri/         桌面版外殼
 ```
@@ -70,4 +80,4 @@ src-tauri/         桌面版外殼
 ## 注意
 
 - `npm install` 會依 `package-lock.json` 安裝；`.npmrc` 已設為 `registry.npmjs.org`。
-- 計算資料僅存在瀏覽器 localStorage；關閉瀏覽器前請先按「存檔」保存。
+- 計算資料也會存在瀏覽器 localStorage；換電腦或清理瀏覽器前請先「存檔」。
