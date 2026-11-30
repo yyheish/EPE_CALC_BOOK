@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "電機技師計算書系統",
+  "version": "1.0.0",
+  "identifier": "tw.ee.calc.book",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "電機技師計算書系統",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1024,
+        "minHeight": 700
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": false,
+    "targets": [],
+    "publisher": "謝曜宇電機技師",
+    "category": "Utility",
+    "shortDescription": "電機技師計算書系統",
+    "longDescription": "電機技師計算書系統（短路電流、電壓降、功因改善、接地電阻、空間照度），本程式由謝曜宇電機技師設計。"
+  }
+}
