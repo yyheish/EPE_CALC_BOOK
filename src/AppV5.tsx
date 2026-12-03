@@ -66,21 +66,37 @@ function Shell() {
   const current = MODULES.find((m) => m.id === mod)!;
 
   return (
-    <div className="v5">
-      <header className="v5-top">
-        <div className="v5-top-inner">
-          <div className="v5-brand">
-            <span className="v5-mark">EE</span>
-            <div className="v5-brand-text">
-              <div className="v5-title">電機技師計算書</div>
-              <div className="v5-sub">{state.project.name || '未命名工程'}</div>
-            </div>
-          </div>
+    <div className="v6">
+      <aside className="v6-side">
+        <div className="v6-side-title">計算模組</div>
+        {MODULES.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            className={'v6-nav' + (mod === m.id ? ' on' : '')}
+            onClick={() => setMod(m.id)}
+          >
+            <span className="v6-nav-no">{m.no} — {m.sub}</span>
+            <span className="v6-nav-label">{m.label}</span>
+          </button>
+        ))}
+        <div className="v6-side-note">
+          資料僅暫存於此瀏覽器，
+          <br />
+          清除瀏覽資料將一併移除。
+        </div>
+      </aside>
 
-          <div className="v5-top-actions">
-            <span className="v5-crumb">
-              <b>{current.no}</b>
-              {current.label}
+      <div className="v6-shell">
+        <header className="v6-top">
+          <div className="v6-brand">
+            <span className="v6-logo">EE·CALC</span>
+            <span className="v6-name">電機技師計算書系統</span>
+            <span className="v6-proj">/ {state.project.name || '未命名工程'}</span>
+          </div>
+          <div className="v6-actions">
+            <span className="v6-crumb">
+              {current.no} — {current.label}
             </span>
             <input
               ref={fileRef}
@@ -89,38 +105,15 @@ function Shell() {
               style={{ display: 'none' }}
               onChange={onLoadFile}
             />
-            <button className="v5-save" onClick={() => fileRef.current?.click()}>載入</button>
-            <button className="v5-save" onClick={onSave}>存檔</button>
-            <button className="v5-export" onClick={onExport} disabled={exporting}>
-              {exporting ? '產生中…' : '匯出 Word'}
+            <button className="v6-btn" onClick={() => fileRef.current?.click()}>載入</button>
+            <button className="v6-btn" onClick={onSave}>存檔</button>
+            <button className="v6-btn v6-btn-primary" onClick={onExport} disabled={exporting}>
+              {exporting ? '產生中…' : '匯出 Word 計算書'}
             </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <div className="v5-body">
-        <nav className="v5-rail">
-          <div className="v5-rail-title">計算模組</div>
-          {MODULES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              className={'v5-nav' + (mod === m.id ? ' on' : '')}
-              onClick={() => setMod(m.id)}
-            >
-              <span className="v5-nav-no">{m.no}</span>
-              <span className="v5-nav-label">{m.label}</span>
-              <span className="v5-nav-sub">{m.sub}</span>
-            </button>
-          ))}
-          <div className="v5-rail-note">
-            資料僅暫存於此瀏覽器，
-            <br />
-            清除瀏覽資料將一併移除。
-          </div>
-        </nav>
-
-        <main className="v5-main">
+        <main className="v6-main">
           {mod === 'project' && <ProjectInfoSection />}
           {mod === 'sc' && <ShortCircuitSection />}
           {mod === 'vd' && <VoltageDropSection />}
@@ -128,7 +121,7 @@ function Shell() {
           {mod === 'gr' && <GroundingSection />}
           {mod === 'il' && <IlluminanceSection />}
 
-          <footer className="v5-foot">
+          <footer className="v6-foot">
             <p>
               本程式由謝曜宇電機技師設計。計算依據：IEC 60909-0、IEEE Std 141、IEEE Std 80、
               IEEE Std 142、CNS 12112、屋內線路裝置規則。內建阻抗與照度資料為典型值，

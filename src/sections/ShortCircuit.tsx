@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useAppState, uid, type SCGroup } from '../state/AppState';
 import {
   calcShortCircuit, newSCSegment, scNodes,
@@ -21,6 +21,7 @@ const txtCls =
 
 export default function ShortCircuitSection() {
   const { state, setState } = useAppState();
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const groups = state.scGroups;
 
   const setGroup = (id: string, patch: Partial<SCGroup>) =>
@@ -168,6 +169,14 @@ export default function ShortCircuitSection() {
             <div key={group.id} className="space-y-5 border-t-2 border-neutral-900 pt-5 first:border-t-0 first:pt-0">
               {/* 組名稱 */}
               <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setCollapsed((c) => ({ ...c, [group.id]: !c[group.id] }))}
+                  className="shrink-0 w-8 h-8 border border-neutral-300 text-[14px] font-bold text-neutral-600 hover:border-neutral-900 hover:text-neutral-900"
+                  title={collapsed[group.id] ? '展開' : '收合'}
+                >
+                  {collapsed[group.id] ? '＋' : '−'}
+                </button>
                 <span className="shrink-0 font-mono text-[11px] font-bold tracking-[0.18em] text-neutral-400">
                   計算 {String(gi + 1).padStart(2, '0')}
                 </span>
@@ -183,7 +192,7 @@ export default function ShortCircuitSection() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-5">
+              <div className={'grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-5' + (collapsed[group.id] ? ' hidden' : '')}>
                 {/* ===== 左：輸入 ===== */}
                 <div className="space-y-5 min-w-0">
                   <Panel title="電網與基準設定">

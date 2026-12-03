@@ -8,8 +8,9 @@ import VoltageDropSection from './sections/VoltageDrop';
 import PowerFactorSection from './sections/PowerFactor';
 import GroundingSection from './sections/Grounding';
 import IlluminanceSection from './sections/Illuminance';
+import SubmissionSection from './sections/Submission';
 
-type ModuleId = 'project' | 'sc' | 'vd' | 'pf' | 'gr' | 'il';
+type ModuleId = 'project' | 'sc' | 'vd' | 'pf' | 'gr' | 'il' | 'sub';
 
 const MODULES: Array<{ id: ModuleId; no: string; label: string; sub: string }> = [
   { id: 'project', no: '00', label: '工程基本資料', sub: '封面資訊' },
@@ -18,6 +19,7 @@ const MODULES: Array<{ id: ModuleId; no: string; label: string; sub: string }> =
   { id: 'pf', no: '03', label: '功因改善', sub: 'IEEE 141' },
   { id: 'gr', no: '04', label: '接地電阻', sub: 'IEEE 80 / 142' },
   { id: 'il', no: '05', label: '空間照度', sub: 'CNS 12112' },
+  { id: 'sub', no: '06', label: '送審資料', sub: '台電／公會' },
 ];
 
 function Shell() {
@@ -183,6 +185,7 @@ function Shell() {
           {mod === 'pf' && <PowerFactorSection />}
           {mod === 'gr' && <GroundingSection />}
           {mod === 'il' && <IlluminanceSection />}
+          {mod === 'sub' && <SubmissionSection />}
 
           <footer className="mt-10 pt-5 border-t border-neutral-300 pb-10">
             <p className="text-[11px] text-neutral-400 leading-relaxed">

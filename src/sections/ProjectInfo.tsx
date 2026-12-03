@@ -22,6 +22,50 @@ export default function ProjectInfoSection() {
           <TextField label="電機技師" value={p.engineer} onChange={(v) => setP({ engineer: v })} />
           <TextField label="技師執照字號" value={p.licenseNo} onChange={(v) => setP({ licenseNo: v })} />
           <DateField label="計算日期" value={p.date} onChange={(v) => setP({ date: v })} />
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500 mb-1">
+              供電別（送審用）
+            </label>
+            <div className="flex gap-2">
+              {(['HV', 'LV'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() =>
+                    setState((st) => ({
+                      ...st,
+                      submission: { ...st.submission, voltageLevel: v },
+                      vd: {
+                        groups: st.vd.groups.map((g) => ({
+                          ...g,
+                          feeder: g.feeder.map((f) => ({
+                            ...f,
+                            fromPanel:
+                              v === 'LV' && f.fromPanel.trim() === '變壓器二次側'
+                                ? '受電箱'
+                                : v === 'HV' && f.fromPanel.trim() === '受電箱'
+                                  ? '變壓器二次側'
+                                  : f.fromPanel,
+                          })),
+                        })),
+                      },
+                    }))
+                  }
+                  className={
+                    'min-h-[44px] px-4 text-[13px] font-bold border transition-colors ' +
+                    (state.submission.voltageLevel === v
+                      ? 'border-neutral-900 bg-neutral-900 text-white'
+                      : 'border-neutral-300 bg-white text-neutral-600 hover:border-neutral-900')
+                  }
+                >
+                  {v === 'HV' ? '高壓' : '低壓'}
+                </button>
+              ))}
+            </div>
+            <p className="mt-1 text-[11px] text-neutral-400 leading-snug">
+              低壓時，自主檢查表的高壓設備自動勾「無此設備」。
+            </p>
+          </div>
         </div>
         <div className="mt-6 pt-4 border-t border-neutral-200">
           <button

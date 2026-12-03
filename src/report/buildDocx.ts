@@ -139,7 +139,7 @@ export async function buildDocx(state: AppState): Promise<Blob> {
   const children: (Paragraph | Table | TableOfContents)[] = [];
 
   // ================= 封面 =================
-  children.push(
+  const coverParas = (breakAfter: boolean): Paragraph[] => [
     new Paragraph({ spacing: { before: 2400 }, children: [] }),
     new Paragraph({
       alignment: AlignmentType.CENTER,
@@ -169,8 +169,10 @@ export async function buildDocx(state: AppState): Promise<Blob> {
           ],
         })
     ),
-    new Paragraph({ children: [new PageBreak()] })
-  );
+    ...(breakAfter ? [new Paragraph({ children: [new PageBreak()] })] : []),
+  ];
+
+  children.push(...coverParas(true));
 
   // ================= 目錄 =================
   children.push(
@@ -650,6 +652,11 @@ export async function buildDocx(state: AppState): Promise<Blob> {
   if (scGroups.some((g) => g.name.startsWith('高壓箱體'))) {
     children.push(h1('七、保護協調', true));
   }
+
+  // ================= 封底：另兩張封面（供列印三份） =================
+  children.push(new Paragraph({ children: [new PageBreak()] }));
+  children.push(...coverParas(true));
+  children.push(...coverParas(false));
 
   // ================= 文件組裝 =================
   const doc = new Document({

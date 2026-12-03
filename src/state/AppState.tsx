@@ -16,6 +16,35 @@ export interface ProjectInfo {
   date: string;
 }
 
+/** 送審資料（自主檢查表／認定表／封面／審驗紀錄單） */
+export interface SubmissionInfo {
+  /** 供電別：高壓／低壓（低壓時高壓設備自動勾「無此設備」） */
+  voltageLevel: 'HV' | 'LV';
+  hvVoltage: '11.4' | '22.8';
+  supplyLetter: boolean;
+  publicBuilding: boolean;
+  sixFloors: boolean;
+  coverCategory: '新建' | '建築物' | '工廠' | '變更設計' | '其他';
+  buildingType: string; // 新建／增建／改建／變更設計…
+  buildingPermit: string;
+  acceptNo: string;
+  firm: string;
+  firmAddress: string;
+  phone: string;
+  fax: string;
+  contact: string;
+  client: string;
+  floorArea: string;
+  drawingVolume: string;
+  drawingTotal: string;
+  copies: {
+    checklist: number;
+    recognition: number;
+    cover: number;
+    audit: number;
+  };
+}
+
 export interface SCGroup {
   id: string;
   name: string;
@@ -28,6 +57,7 @@ export interface SCGroup {
 
 export interface AppState {
   project: ProjectInfo;
+  submission: SubmissionInfo;
   scGroups: SCGroup[];
   vd: { groups: VDGroup[] };
   pf: PFPanel[];
@@ -77,6 +107,27 @@ export const defaultState: AppState = {
     engineer: '',
     licenseNo: '',
     date: today,
+  },
+  submission: {
+    voltageLevel: 'HV',
+    hvVoltage: '22.8',
+    supplyLetter: true,
+    publicBuilding: false,
+    sixFloors: false,
+    coverCategory: '新建',
+    buildingType: '新建',
+    buildingPermit: '',
+    acceptNo: '',
+    firm: '',
+    firmAddress: '',
+    phone: '',
+    fax: '',
+    contact: '',
+    client: '',
+    floorArea: '',
+    drawingVolume: '1',
+    drawingTotal: '1',
+    copies: { checklist: 3, recognition: 2, cover: 2, audit: 3 },
   },
   scGroups: [defaultSCGroup],
   vd: {
@@ -187,6 +238,7 @@ function loadState(): AppState {
       ...defaultState,
       ...parsed,
       project: { ...defaultState.project, ...parsed.project },
+      submission: { ...defaultState.submission, ...(parsed.submission ?? {}) },
       // 舊資料遷移：低壓供電組移除「責分點→台電變壓器→二次側」隱藏段，下游改掛責分點（責分點即低壓側，Z_T 由引擎內建）
       scGroups: (parsed.scGroups ?? defaultState.scGroups).map((g: SCGroup) => {
         let lvScheme = g.lvScheme;

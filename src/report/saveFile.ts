@@ -77,6 +77,7 @@ export function parseSaveFile(text: string): AppState {
     ...defaultState,
     ...s,
     project: { ...defaultState.project, ...s.project },
+    submission: { ...defaultState.submission, ...(s.submission ?? {}) },
     scGroups: Array.isArray(s.scGroups) ? s.scGroups : defaultState.scGroups,
     vd: s.vd && Array.isArray(s.vd.groups) ? s.vd : defaultState.vd,
     pf: Array.isArray(s.pf) ? s.pf : defaultState.pf,

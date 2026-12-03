@@ -51,6 +51,8 @@ export const VD_PF = 0.9;
 
 /** 幹線起點節點名稱（累計壓降基準 0%） */
 export const FEEDER_ROOT = '變壓器二次側';
+/** 低壓受電案件：責任分界點即受電箱，台電變壓器之前不計壓降 */
+export const FEEDER_ROOT_LV = '受電箱';
 
 interface CommonFields {
   id: string;
@@ -139,12 +141,15 @@ function calcLine(seg: CommonFields): LineResult {
 }
 
 /** 計算一組（幹線樹＋支線群） */
-export function calcVoltageDrop(feeder: FeederSegment[], branches: BranchCircuit[]): VDResult {
+export function calcVoltageDrop(feeder: FeederSegment[], branches: BranchCircuit[], root: string = FEEDER_ROOT): VDResult {
   const lines = feeder.map((seg) => ({ seg, ...calcLine(seg) }));
 
   // 依上游盤體名稱遞迴解析各節點累計 ΔV%（支援分叉樹狀結構）
   const cumMap = new Map<string, number>();
+  // 新舊起點名稱都視為 0%，讓既有資料在切換高／低壓後仍可解析
+  cumMap.set(root, 0);
   cumMap.set(FEEDER_ROOT, 0);
+  cumMap.set(FEEDER_ROOT_LV, 0);
   const segCum = new Map<string, number>();
   for (let pass = 0; pass < feeder.length + 1; pass++) {
     let progressed = false;
@@ -198,9 +203,11 @@ export function calcVoltageDrop(feeder: FeederSegment[], branches: BranchCircuit
 }
 
 /** 幹線上所有節點名稱（供支線「接自盤體」下拉選單使用） */
-export function feederNodes(feeder: FeederSegment[]): string[] {
-  const names = [FEEDER_ROOT];
+export function feederNodes(feeder: FeederSegment[], root: string = FEEDER_ROOT): string[] {
+  const names = [root];
   for (const s of feeder) {
+    const from = s.fromPanel.trim();
+    if (from && !names.includes(from)) names.push(from);
     const to = s.toPanel.trim();
     if (to && !names.includes(to)) names.push(to);
   }

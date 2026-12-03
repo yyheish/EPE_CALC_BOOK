@@ -1,8 +1,8 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useAppState, uid } from '../state/AppState';
 import {
   calcVoltageDrop, feederNodes, newFeederSegment, newBranchCircuit,
-  CIRCUIT_INFO, FEEDER_ROOT, FEEDER_LIMIT, BRANCH_LIMIT, TOTAL_LIMIT,
+  CIRCUIT_INFO, FEEDER_ROOT, FEEDER_ROOT_LV, FEEDER_LIMIT, BRANCH_LIMIT, TOTAL_LIMIT,
   type CircuitType, type VDGroup, type FeederSegment, type BranchCircuit,
   type FeederSegResult, type BranchResult,
 } from '../calc/voltageDrop';
@@ -150,6 +150,8 @@ function BranchCard({ r, nodes, onChange, onDelete }: {
 export default function VoltageDropSection() {
   const { state, setState } = useAppState();
   const groups = state.vd.groups;
+  const root = state.submission.voltageLevel === 'LV' ? FEEDER_ROOT_LV : FEEDER_ROOT;
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
 
   const setGroup = (id: string, patch: Partial<VDGroup>) =>
     setState((s) => ({ ...s, vd: { groups: s.vd.groups.map((g) => (g.id === id ? { ...g, ...patch } : g)) } }));
@@ -179,10 +181,10 @@ export default function VoltageDropSection() {
     () =>
       groups.map((g) => ({
         group: g,
-        result: calcVoltageDrop(g.feeder, g.branches),
-        nodes: feederNodes(g.feeder),
+        result: calcVoltageDrop(g.feeder, g.branches, root),
+        nodes: feederNodes(g.feeder, root),
       })),
-    [groups]
+    [groups, root]
   );
 
   return (
@@ -191,112 +193,120 @@ export default function VoltageDropSection() {
         no="02"
         title="電壓降計算"
         standard="IEC 60364-5-52 · 屋內線路裝置規則"
-        desc={`計算範圍為變壓器二次側之後。每一組計算對應一條幹線系統：由變壓器二次側逐段經各盤體至末端迴路前之開關箱，各盤體累計壓降 ≤ ${FEEDER_LIMIT}%；支線（末端迴路）≤ ${BRANCH_LIMIT}%；幹線累計＋支線總壓降 ≤ ${TOTAL_LIMIT}%。每段幹線以「接自盤體」下拉選擇上游（樹狀結構，可表達同一幹線盤體分接多個下游盤體），下游名稱手動輸入；不同系統請按下方「新增壓降計算」另開一組。`}
+        desc={`計算範圍自「${root}」起（之前不計壓降）。每一組＝一條幹線＋其支線：由${root}逐段經各盤體至末端迴路前開關箱，各盤體累計 ≤ ${FEEDER_LIMIT}%；支線 ≤ ${BRANCH_LIMIT}%；合計 ≤ ${TOTAL_LIMIT}%。不同系統按最下方「新增一組」另開。`}
       />
 
-      <div className="space-y-8">
-        {groupResults.map(({ group, result, nodes }, gi) => (
-          <div key={group.id} className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-5">
-            <div className="space-y-5 min-w-0">
-              <Panel>
-                <div className="flex items-center gap-3">
-                  <span className="shrink-0 font-mono text-[11px] font-bold tracking-[0.18em] text-neutral-400">
-                    計算 {String(gi + 1).padStart(2, '0')}
-                  </span>
-                  <input
-                    className={panelInputCls + ' font-bold'}
-                    value={group.name}
-                    placeholder="計算名稱（如：一樓動力盤幹線系統）"
-                    onChange={(e) => setGroup(group.id, { name: e.target.value })}
-                  />
-                  <DangerButton text="刪除此組" onClick={() => delGroup(group.id)} />
-                </div>
-              </Panel>
+      <div className="space-y-6">
+        {groupResults.map(({ group, result, nodes }, gi) => {
+          const open = !collapsed[group.id];
+          return (
+            <div key={group.id} className="border border-neutral-300 bg-white">
+              <div className="flex items-center gap-3 px-4 py-3 border-b border-neutral-300">
+                <button
+                  type="button"
+                  onClick={() => setCollapsed((c) => ({ ...c, [group.id]: open }))}
+                  className="shrink-0 w-8 h-8 border border-neutral-300 text-[14px] font-bold text-neutral-600 hover:border-neutral-900 hover:text-neutral-900"
+                  title={open ? '收合' : '展開'}
+                >
+                  {open ? '−' : '＋'}
+                </button>
+                <span className="shrink-0 font-mono text-[11px] font-bold tracking-[0.18em] text-neutral-400">
+                  計算 {String(gi + 1).padStart(2, '0')}
+                </span>
+                <input
+                  className={panelInputCls + ' font-bold'}
+                  value={group.name}
+                  placeholder="計算名稱（如：一樓動力盤幹線系統）"
+                  onChange={(e) => setGroup(group.id, { name: e.target.value })}
+                />
+                <StatusBadge pass={result.allPass} passText="合格" failText="超標" />
+                <DangerButton text="刪除此組" onClick={() => delGroup(group.id)} />
+              </div>
 
-              <Panel title={`幹線（${FEEDER_ROOT} → 各盤體 → 末端迴路前開關箱）`}>
-                <div className="space-y-4">
-                  {result.feeder.map((r, i) => (
-                    <FeederCard
-                      key={r.seg.id}
-                      r={r}
-                      index={i}
-                      nodes={nodes}
-                      onChange={(p) => setFeeder(group.id, r.seg.id, p)}
-                      onDelete={() =>
-                        setGroup(group.id, { feeder: group.feeder.filter((f) => f.id !== r.seg.id) })
-                      }
-                    />
-                  ))}
-                  <AddButton
-                    text="新增幹線段（盤體間線路）"
-                    onClick={() =>
-                      setGroup(group.id, {
-                        feeder: [
-                          ...group.feeder,
-                          newFeederSegment(
-                            uid(),
-                            group.feeder.length > 0 ? group.feeder[group.feeder.length - 1].toPanel : FEEDER_ROOT
-                          ),
-                        ],
-                      })
-                    }
-                  />
-                </div>
-              </Panel>
+              {open && (
+                <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-5 p-4">
+                  <div className="space-y-5 min-w-0">
+                    <Panel title={`幹線與支線（${root} → 各盤體 → 末端迴路）`}>
+                      <div className="space-y-4">
+                        {result.feeder.map((r, i) => (
+                          <FeederCard
+                            key={r.seg.id}
+                            r={r}
+                            index={i}
+                            nodes={nodes}
+                            onChange={(p) => setFeeder(group.id, r.seg.id, p)}
+                            onDelete={() => setGroup(group.id, { feeder: group.feeder.filter((f) => f.id !== r.seg.id) })}
+                          />
+                        ))}
+                        <AddButton
+                          text="新增幹線段（盤體間線路）"
+                          onClick={() =>
+                            setGroup(group.id, {
+                              feeder: [
+                                ...group.feeder,
+                                newFeederSegment(uid(), group.feeder.length > 0 ? group.feeder[group.feeder.length - 1].toPanel : root),
+                              ],
+                            })
+                          }
+                        />
+                        <div className="mt-2 pt-4 border-t border-neutral-200">
+                          <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">
+                            支線（末端迴路）
+                          </p>
+                          <div className="space-y-4">
+                            {result.branches.map((r) => (
+                              <BranchCard
+                                key={r.seg.id}
+                                r={r}
+                                nodes={nodes}
+                                onChange={(p) => setBranch(group.id, r.seg.id, p)}
+                                onDelete={() => setGroup(group.id, { branches: group.branches.filter((b) => b.id !== r.seg.id) })}
+                              />
+                            ))}
+                            <AddButton
+                              text="新增支線迴路"
+                              onClick={() =>
+                                setGroup(group.id, {
+                                  branches: [...group.branches, newBranchCircuit(uid(), nodes[nodes.length - 1] ?? root)],
+                                })
+                              }
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </Panel>
+                  </div>
 
-              <Panel title="支線（末端迴路）">
-                <div className="space-y-4">
-                  {result.branches.map((r) => (
-                    <BranchCard
-                      key={r.seg.id}
-                      r={r}
-                      nodes={nodes}
-                      onChange={(p) => setBranch(group.id, r.seg.id, p)}
-                      onDelete={() =>
-                        setGroup(group.id, { branches: group.branches.filter((b) => b.id !== r.seg.id) })
-                      }
-                    />
-                  ))}
-                  <AddButton
-                    text="新增支線迴路"
-                    onClick={() =>
-                      setGroup(group.id, {
-                        branches: [...group.branches, newBranchCircuit(uid(), nodes[nodes.length - 1] ?? FEEDER_ROOT)],
-                      })
-                    }
-                  />
+                  <div className="space-y-5 min-w-0">
+                    <Panel title="本組計算結果">
+                      <div>
+                        <ResultRow label={`幹線最大累計 ΔV（≤ ${FEEDER_LIMIT}%）`} value={`${num(result.maxFeederCumPct, 2)} %`} strong />
+                        <ResultRow label={`支線最大 ΔV（≤ ${BRANCH_LIMIT}%）`} value={`${num(result.maxBranchPct, 2)} %`} strong />
+                        <ResultRow label={`最大總壓降（≤ ${TOTAL_LIMIT}%）`} value={`${num(result.maxTotalPct, 2)} %`} strong />
+                      </div>
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <StatusBadge pass={result.allPass} passText="本組全部合格" failText="本組有迴路超標" />
+                        {result.feeder.some((r) => r.unresolved) && (
+                          <WarnBadge text={`${result.feeder.filter((r) => r.unresolved).length} 段上游盤體未串接`} />
+                        )}
+                      </div>
+                    </Panel>
+                    <Panel title="各盤體累計電壓降一覽">
+                      <div className="max-h-64 overflow-y-auto">
+                        <ResultRow label={root} value="0.00 %" />
+                        {result.feeder
+                          .filter((r) => r.cumPct !== null && r.seg.toPanel.trim())
+                          .map((r) => (
+                            <ResultRow key={r.seg.id} label={r.seg.toPanel} value={`${num(r.cumPct ?? 0, 2)} %`} />
+                          ))}
+                      </div>
+                    </Panel>
+                  </div>
                 </div>
-              </Panel>
+              )}
             </div>
-
-            {/* 單組結果 */}
-            <div className="space-y-5 min-w-0">
-              <Panel title="本組計算結果">
-                <div>
-                  <ResultRow label={`幹線最大累計 ΔV（≤ ${FEEDER_LIMIT}%）`} value={`${num(result.maxFeederCumPct, 2)} %`} strong />
-                  <ResultRow label={`支線最大 ΔV（≤ ${BRANCH_LIMIT}%）`} value={`${num(result.maxBranchPct, 2)} %`} strong />
-                  <ResultRow label={`最大總壓降（≤ ${TOTAL_LIMIT}%）`} value={`${num(result.maxTotalPct, 2)} %`} strong />
-                </div>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <StatusBadge pass={result.allPass} passText="本組全部合格" failText="本組有迴路超標" />
-                  {result.feeder.some((r) => r.unresolved) && (
-                    <WarnBadge text={`${result.feeder.filter((r) => r.unresolved).length} 段上游盤體未串接`} />
-                  )}
-                </div>
-              </Panel>
-              <Panel title="各盤體累計電壓降一覽">
-                <div className="max-h-64 overflow-y-auto">
-                  <ResultRow label={FEEDER_ROOT} value="0.00 %" />
-                  {result.feeder
-                    .filter((r) => r.cumPct !== null && r.seg.toPanel.trim())
-                    .map((r) => (
-                      <ResultRow key={r.seg.id} label={r.seg.toPanel} value={`${num(r.cumPct ?? 0, 2)} %`} />
-                    ))}
-                </div>
-              </Panel>
-            </div>
-          </div>
-        ))}
+          );
+        })}
 
         <button
           type="button"
@@ -304,16 +314,13 @@ export default function VoltageDropSection() {
             setState((s) => ({
               ...s,
               vd: {
-                groups: [
-                  ...s.vd.groups,
-                  { id: uid(), name: '', feeder: [newFeederSegment(uid(), FEEDER_ROOT)], branches: [] },
-                ],
+                groups: [...s.vd.groups, { id: uid(), name: '', feeder: [newFeederSegment(uid(), root)], branches: [] }],
               },
             }))
           }
           className="min-h-[56px] w-full border-2 border-dashed border-neutral-400 text-[15px] font-bold text-neutral-500 hover:border-neutral-900 hover:text-neutral-900 transition-colors"
         >
-          ＋ 新增壓降計算（另開一組獨立計算）
+          ＋ 新增一組（幹線＋支線）
         </button>
       </div>
     </div>
