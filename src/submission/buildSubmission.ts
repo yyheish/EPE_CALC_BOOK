@@ -30,7 +30,7 @@ function ansText(a: Ans, kind: 'yn' | 'have' = 'yn'): string {
   if (a === 'none') return '☑無此設備（下列免填）';
   if (a === 'notneeded') return '☑不需要';
   if (a === 'skip') return '';
-  if (kind === 'have') return `${box(a === 'have')}有　${box(a === 'no')}否　${box(a === 'notneeded')}不需要`;
+  if (kind === 'have') return `${box(a === 'have')}有　${box(a === 'no')}否　☐不需要`;
   return `${box(a === 'yes')}是　${box(a === 'no')}否`;
 }
 
@@ -100,6 +100,7 @@ interface Block {
   no: string;
   group: string;
   kind?: 'have';
+  hv?: boolean;
   lines: Line[];
 }
 
@@ -283,7 +284,7 @@ function blocks(lv: Lv, s: SubmissionInfo): Block[] {
     blk.lines = blk.lines.map((ln) => {
       if (ln.ans) return ln;
       if (ln.blankBelow && lv === 'LV') return { ...ln, ans: 'skip' };
-      if (ln.hv && lv === 'LV') return { ...ln, ans: 'none' };
+      if ((blk.hv || ln.hv) && lv === 'LV') return { ...ln, ans: 'none' };
       return { ...ln, ans: 'yes' as Ans };
     });
     return blk;
