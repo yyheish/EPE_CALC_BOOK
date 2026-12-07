@@ -25,6 +25,8 @@ export interface SubmissionInfo {
   publicBuilding: boolean;
   sixFloors: boolean;
   coverCategory: '新建' | '建築物' | '工廠' | '變更設計' | '其他';
+  /** 壓降計算的受電點名稱；空白＝依供電別自動（低壓受電箱／高壓變壓器二次側） */
+  vdRoot: string;
   buildingType: string; // 新建／增建／改建／變更設計…
   buildingPermit: string;
   acceptNo: string;
@@ -115,6 +117,7 @@ export const defaultState: AppState = {
     publicBuilding: false,
     sixFloors: false,
     coverCategory: '新建',
+    vdRoot: '',
     buildingType: '新建',
     buildingPermit: '',
     acceptNo: '',

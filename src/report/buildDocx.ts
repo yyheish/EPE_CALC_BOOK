@@ -25,7 +25,7 @@ import {
 } from 'docx';
 import type { AppState } from '../state/AppState';
 import { calcShortCircuit, TAIPOWER_SC_MVA, SC_ROOT, LV_SCHEMES, type UpstreamRef } from '../calc/shortCircuit';
-import { calcVoltageDrop, CIRCUIT_INFO, VD_PF } from '../calc/voltageDrop';
+import { calcVoltageDrop, CIRCUIT_INFO, VD_PF, FEEDER_ROOT, FEEDER_ROOT_LV } from '../calc/voltageDrop';
 import { calcGroundNet } from '../calc/grounding';
 import { calcPFPanel, calcPFHV, PF_BEFORE, PF_LIGHT, PF_AFTER } from '../calc/powerFactor';
 import { calcRoom } from '../calc/illuminance';
@@ -301,8 +301,10 @@ export async function buildDocx(state: AppState): Promise<Blob> {
   });
 
   // ================= 二、電壓降 =================
+  const vdRoot = (state.submission.vdRoot || '').trim() ||
+    (state.submission.voltageLevel === 'LV' ? FEEDER_ROOT_LV : FEEDER_ROOT);
   children.push(h1('三、電壓降計算', true));
-  children.push(p('1. 計算依據：IEC 60364-5-52:2009、屋內線路裝置規則。幹線（變壓器二次側經各盤體至末端迴路前之開關箱）各盤體累計電壓降不得超過標稱電壓 3%；支線（末端迴路）不得超過 3%；幹線累計與支線合計之總壓降不得超過 5%。', { size: 22 }));
+  children.push(p(`1. 計算依據：IEC 60364-5-52:2009、屋內線路裝置規則。幹線（${vdRoot}經各盤體至末端迴路前之開關箱）各盤體累計電壓降不得超過標稱電壓 3%；支線（末端迴路）不得超過 3%；幹線累計與支線合計之總壓降不得超過 5%。`, { size: 22 }));
   children.push(
     p('2. 計算公式（依配線方式）：3φ3W ΔV = √3·I·(R·cosθ+X·sinθ)·L（基準：線電壓）；3φ4W ΔV = I·(R·cosθ+X·sinθ)·L（基準：相電壓）；1φ3W ΔV = I·(R·cosθ+X·sinθ)·L（基準：外線間電壓）；1φ2W ΔV = 2·I·(R·cosθ+X·sinθ)·L（基準：迴路電壓，火線去線與中性線回流兩段皆計）。ΔV% = ΔV/Un×100%。負載功率因數以 cosθ = 0.9 計。', { size: 22 })
   );
@@ -315,11 +317,11 @@ export async function buildDocx(state: AppState): Promise<Blob> {
   };
 
   vd.groups.forEach((group, gi) => {
-    const vdr = calcVoltageDrop(group.feeder, group.branches);
+    const vdr = calcVoltageDrop(group.feeder, group.branches, vdRoot);
     children.push(h2(`3.${gi + 1} ${group.name || `壓降計算 ${gi + 1}`}`, gi > 0));
 
     // ---- 幹線 ----
-    children.push(p('(1) 幹線電壓降（變壓器二次側 → 各盤體 → 末端迴路前開關箱）', { bold: true, size: 24 }));
+    children.push(p(`(1) 幹線電壓降（${vdRoot} → 各盤體 → 末端迴路前開關箱）`, { bold: true, size: 24 }));
     const fdRows = vdr.feeder.map((r, i) => [
       String(i + 1),
       `${r.seg.fromPanel} → ${r.seg.toPanel}`,
@@ -330,18 +332,24 @@ export async function buildDocx(state: AppState): Promise<Blob> {
       `${VD_PF}`,
       `${n2(r.deltaV)} V`,
       `${n2(r.deltaVPct)} %`,
-      r.cumPct !== null ? `${n2(r.cumPct)} %` : '未串接',
-      r.unresolved ? '—' : r.pass ? '合格(≤3%)' : '超標(>3%)',
     ]);
     children.push(
       fdRows.length > 0
         ? dataTable(
-            ['項次', '起訖（上游 → 下游）', '配線', '導體', '長度 m', '電流 A', 'cosθ', 'ΔV', 'ΔV%', '累計 ΔV%', '判定'],
+            ['項次', '起訖（上游 → 下游）', '配線', '導體', '長度 m', '電流 A', 'cosθ', 'ΔV', 'ΔV%'],
             fdRows,
-            [5, 19, 8, 14, 7, 8, 6, 8, 8, 9, 8]
+            [5, 24, 8, 17, 8, 10, 6, 11, 11]
           )
         : p('（無幹線段）', { size: 22 })
     );
+    if (fdRows.length > 0) {
+      children.push(
+        p(`幹線累計 ΔV% = ${n2(vdr.maxFeederCumPct)} %（${vdr.maxFeederCumPct <= 3 ? '合格 ≤3%' : '超標 >3%'}）`, {
+          bold: true,
+          size: 24,
+        })
+      );
+    }
     children.push(gap());
 
     // ---- 支線 ----

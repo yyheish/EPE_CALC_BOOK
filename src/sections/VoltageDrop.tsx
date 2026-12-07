@@ -150,8 +150,29 @@ function BranchCard({ r, nodes, onChange, onDelete }: {
 export default function VoltageDropSection() {
   const { state, setState } = useAppState();
   const groups = state.vd.groups;
-  const root = state.submission.voltageLevel === 'LV' ? FEEDER_ROOT_LV : FEEDER_ROOT;
+  const autoRoot = state.submission.voltageLevel === 'LV' ? FEEDER_ROOT_LV : FEEDER_ROOT;
+  const root = (state.submission.vdRoot || '').trim() || autoRoot;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+
+  const setRootName = (name: string) =>
+    setState((s) => {
+      const oldRoot = (s.submission.vdRoot || '').trim() || autoRoot;
+      const newRoot = name.trim() || autoRoot;
+      return {
+        ...s,
+        submission: { ...s.submission, vdRoot: name },
+        vd: {
+          groups: s.vd.groups.map((g) => ({
+            ...g,
+            feeder: g.feeder.map((f) => (f.fromPanel.trim() === oldRoot ? { ...f, fromPanel: newRoot } : f)),
+            branches: g.branches.map((b) => (b.fromPanel.trim() === oldRoot ? { ...b, fromPanel: newRoot } : b)),
+          })),
+        },
+      };
+    });
+
+  const feederDefaultV = () =>
+    state.submission.voltageLevel === 'LV' ? 380 : Number(state.submission.hvVoltage) * 1000;
 
   const setGroup = (id: string, patch: Partial<VDGroup>) =>
     setState((s) => ({ ...s, vd: { groups: s.vd.groups.map((g) => (g.id === id ? { ...g, ...patch } : g)) } }));
@@ -195,6 +216,23 @@ export default function VoltageDropSection() {
         standard="IEC 60364-5-52 · 屋內線路裝置規則"
         desc={`計算範圍自「${root}」起（之前不計壓降）。每一組＝一條幹線＋其支線：由${root}逐段經各盤體至末端迴路前開關箱，各盤體累計 ≤ ${FEEDER_LIMIT}%；支線 ≤ ${BRANCH_LIMIT}%；合計 ≤ ${TOTAL_LIMIT}%。不同系統按最下方「新增一組」另開。`}
       />
+
+      <Panel className="mb-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl">
+          <div>
+            <Label>受電點名稱（幹線起點）</Label>
+            <input
+              className={panelInputCls}
+              value={state.submission.vdRoot}
+              placeholder={autoRoot}
+              onChange={(e) => setRootName(e.target.value)}
+            />
+          </div>
+        </div>
+        <p className="mt-2 text-[11px] text-neutral-400">
+          空白時自動使用「{autoRoot}」；改名時幹線起點會一起更新。
+        </p>
+      </Panel>
 
       <div className="space-y-6">
         {groupResults.map(({ group, result, nodes }, gi) => {
@@ -240,14 +278,12 @@ export default function VoltageDropSection() {
                         ))}
                         <AddButton
                           text="新增幹線段（盤體間線路）"
-                          onClick={() =>
-                            setGroup(group.id, {
-                              feeder: [
-                                ...group.feeder,
-                                newFeederSegment(uid(), group.feeder.length > 0 ? group.feeder[group.feeder.length - 1].toPanel : root),
-                              ],
-                            })
-                          }
+                          onClick={() => {
+                            const last = group.feeder[group.feeder.length - 1];
+                            const seg = newFeederSegment(uid(), last ? last.toPanel : root);
+                            seg.voltageV = last ? last.voltageV : feederDefaultV();
+                            setGroup(group.id, { feeder: [...group.feeder, seg] });
+                          }}
                         />
                         <div className="mt-2 pt-4 border-t border-neutral-200">
                           <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral-500">
@@ -311,12 +347,16 @@ export default function VoltageDropSection() {
         <button
           type="button"
           onClick={() =>
-            setState((s) => ({
-              ...s,
-              vd: {
-                groups: [...s.vd.groups, { id: uid(), name: '', feeder: [newFeederSegment(uid(), root)], branches: [] }],
-              },
-            }))
+            setState((s) => {
+              const first = newFeederSegment(uid(), root);
+              first.voltageV = feederDefaultV();
+              return {
+                ...s,
+                vd: {
+                  groups: [...s.vd.groups, { id: uid(), name: '', feeder: [first], branches: [] }],
+                },
+              };
+            })
           }
           className="min-h-[56px] w-full border-2 border-dashed border-neutral-400 text-[15px] font-bold text-neutral-500 hover:border-neutral-900 hover:text-neutral-900 transition-colors"
         >
