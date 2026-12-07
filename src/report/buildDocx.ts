@@ -25,7 +25,7 @@ import {
 } from 'docx';
 import type { AppState } from '../state/AppState';
 import { calcShortCircuit, TAIPOWER_SC_MVA, SC_ROOT, LV_SCHEMES, type UpstreamRef } from '../calc/shortCircuit';
-import { calcVoltageDrop, CIRCUIT_INFO, VD_PF, FEEDER_ROOT, FEEDER_ROOT_LV } from '../calc/voltageDrop';
+import { calcVoltageDrop, CIRCUIT_INFO, FEEDER_ROOT, FEEDER_ROOT_LV } from '../calc/voltageDrop';
 import { calcGroundNet } from '../calc/grounding';
 import { calcPFPanel, calcPFHV, PF_BEFORE, PF_LIGHT, PF_AFTER } from '../calc/powerFactor';
 import { calcRoom } from '../calc/illuminance';
@@ -329,26 +329,44 @@ export async function buildDocx(state: AppState): Promise<Blob> {
       conductorLabel(r.seg.conductorId, r.seg.customROhmPerM, r.seg.insulation),
       `${n2(r.seg.lengthM)}`,
       `${n2(r.seg.currentA)}`,
-      `${VD_PF}`,
       `${n2(r.deltaV)} V`,
       `${n2(r.deltaVPct)} %`,
     ]);
     children.push(
       fdRows.length > 0
         ? dataTable(
-            ['項次', '起訖（上游 → 下游）', '配線', '導體', '長度 m', '電流 A', 'cosθ', 'ΔV', 'ΔV%'],
+            ['項次', '起訖（上游 → 下游）', '配線', '導體', '長度 m', '電流 A', 'ΔV', 'ΔV%'],
             fdRows,
-            [5, 24, 8, 17, 8, 10, 6, 11, 11]
+            [5, 28, 8, 18, 9, 10, 11, 11]
           )
         : p('（無幹線段）', { size: 22 })
     );
-    if (fdRows.length > 0) {
-      children.push(
-        p(`幹線累計 ΔV% = ${n2(vdr.maxFeederCumPct)} %（${vdr.maxFeederCumPct <= 3 ? '合格 ≤3%' : '超標 >3%'}）`, {
-          bold: true,
-          size: 24,
-        })
-      );
+
+    // 各末端路徑分別加總，不同幹線不混成一個數
+    const segByTo = new Map<string, (typeof vdr.feeder)[number]>();
+    const fromSet = new Set<string>();
+    for (const r of vdr.feeder) {
+      fromSet.add(r.seg.fromPanel.trim());
+      if (r.seg.toPanel.trim()) segByTo.set(r.seg.toPanel.trim(), r);
+    }
+    const leaves = vdr.feeder
+      .map((r) => r.seg.toPanel.trim())
+      .filter((n) => n !== '' && !fromSet.has(n));
+    if (leaves.length > 0) {
+      children.push(p(`幹線累計（各末端路徑，自 ${vdRoot} 起算）`, { bold: true, size: 24 }));
+      for (const leaf of leaves) {
+        let cur = leaf;
+        let sum = 0;
+        let guard = 0;
+        while (cur && cur !== vdRoot && guard < 200) {
+          const r = segByTo.get(cur);
+          if (!r) break;
+          sum += r.deltaVPct;
+          cur = r.seg.fromPanel.trim();
+          guard += 1;
+        }
+        children.push(p(`${leaf}：${n2(sum)} %（${sum <= 3 ? '合格 ≤3%' : '超標 >3%'}）`, { size: 22 }));
+      }
     }
     children.push(gap());
 
@@ -361,7 +379,6 @@ export async function buildDocx(state: AppState): Promise<Blob> {
       conductorLabel(r.seg.conductorId, r.seg.customROhmPerM, r.seg.insulation),
       `${n2(r.seg.lengthM)}`,
       `${n2(r.seg.currentA)}`,
-      `${VD_PF}`,
       `${n2(r.deltaV)} V`,
       `${n2(r.deltaVPct)} %`,
       r.totalPct !== null ? `${n2(r.totalPct)} %` : '未串接',
@@ -370,9 +387,9 @@ export async function buildDocx(state: AppState): Promise<Blob> {
     children.push(
       brRows.length > 0
         ? dataTable(
-            ['迴路', '接自盤體', '配線', '導體', '長度 m', '電流 A', 'cosθ', 'ΔV', '支線 ΔV%', '總壓降', '判定'],
+            ['迴路', '接自盤體', '配線', '導體', '長度 m', '電流 A', 'ΔV', '支線 ΔV%', '總壓降', '判定'],
             brRows,
-            [13, 12, 8, 13, 7, 7, 6, 8, 9, 9, 8]
+            [13, 13, 8, 15, 8, 8, 9, 10, 9, 7]
           )
         : p('（無支線迴路）', { size: 22 })
     );
