@@ -7,7 +7,7 @@
 //   電網   Z_Q(pu) = S_base / S″kQ（X/R 分解，預設 6）
 //   變壓器 Z_T(pu) = %Z/100 × S_base/S_rT（K_T 可勾選，IEC 60909）
 //   線路   Z(pu)   = Z(Ω) × S_base / V_base²
-//          導線電阻採最高容許溫度（台灣慣例：PVC 70°C、XLPE/FRCV 90°C）
+//          電纜與匯流排電阻統一採 20°C 資料基準，不另作高溫加成
 // 故障點  I″k = c·I_base / Z_total(pu)，I_base = S_base/(√3·V_fault)
 //   峰值  ip = κ·√2·I″k，κ = 1.02 + 0.98·e^(−3R/X)
 // 馬達群（全系統一筆，掛第一個低壓盤，最保守：下游各盤沿用原值不衰減）
@@ -15,7 +15,7 @@
 //   ip_M 以馬達自身 X/R 求 κ_M 後與電網側相加
 // ============================================================
 
-import { conductorById, conductorOhmPerM, MAX_TEMP_C, BUSWAY_MAX_TEMP_C } from '../data/electricalData';
+import { conductorById, conductorOhmPerM, SC_TEMP_C } from '../data/electricalData';
 
 export const SC_ROOT = '台電責任分界點';
 
@@ -74,8 +74,8 @@ export interface SCSegment {
   kind: SCSegmentKind;
   // 線路段
   conductorId: string;
-  insulation?: 'PVC' | 'XLPE' | 'FRCV'; // 線種標註（決定短路計算溫度：PVC 70°C、XLPE/FRCV 90°C）
-  customROhmPerM: number;
+  insulation?: 'PVC' | 'XLPE' | 'FRCV'; // 線種標註；短路電阻統一採 20°C，不隨線種變溫
+  customROhmPerM: number;    // 自訂 20°C 電阻，Ω/m
   customXOhmPerM: number;
   parallelRuns: number;
   lengthM: number;
@@ -163,10 +163,8 @@ function lineOhm(seg: SCSegment): { r: number; x: number } {
   } else {
     const c = conductorById(seg.conductorId);
     if (c) {
-      // 台灣慣例：短路電流採最高容許溫度
-      // 電纜依絕緣耐溫；匯流排固定 Class B 130°C
-      const tempC = c.kind === 'cable' ? MAX_TEMP_C[seg.insulation ?? 'XLPE'] : BUSWAY_MAX_TEMP_C;
-      const o = conductorOhmPerM(c, tempC);
+      // 電纜與匯流排均直接使用 20°C 電阻；匯流排表值不另作溫度加成。
+      const o = conductorOhmPerM(c, SC_TEMP_C);
       r = o.r; x = o.x;
     }
   }

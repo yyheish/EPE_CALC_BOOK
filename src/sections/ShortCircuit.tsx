@@ -5,7 +5,7 @@ import {
   SC_ROOT, TAIPOWER_SC_MVA, LV_SCHEMES,
   type SCSegment, type MotorGroup, type UpstreamRef, type LVSchemeId,
 } from '../calc/shortCircuit';
-import { ALL_CONDUCTORS, conductorById, conductorOhmPerM, INSULATION_TYPES, MAX_TEMP_C } from '../data/electricalData';
+import { ALL_CONDUCTORS, conductorById, conductorOhmPerM, INSULATION_TYPES, SC_TEMP_C } from '../data/electricalData';
 import {
   NumberField, SelectField, CheckField, Panel, StatusBadge, WarnBadge,
   SectionHeader, AddButton, DangerButton, num, Label,
@@ -99,7 +99,7 @@ export default function ShortCircuitSection() {
         no="01"
         title="三相短路電流計算"
         standard="IEC 60909-0 · 標么制"
-        desc="全標么制計算（基準容量預設 1 MVA）。電網 Z_Q(pu) = S_base/S″kQ；各段線路、變壓器阻抗換算 pu 後逐盤串接累加；I″k = c·I_base/Z(pu)。各段以「接自盤體（變壓器）」下拉選擇上游，下游名稱手動輸入並可供後段引用（樹狀串接，支援同一盤體分接多條下游）。馬達倒灌全系統填一筆群組，掛第一低壓盤，下游各盤沿用原值（保守，不衰減）。"
+        desc="全標么制計算（基準容量預設 1 MVA）。電網 Z_Q(pu) = S_base/S″kQ；各段線路、變壓器阻抗換算 pu 後逐盤串接累加；I″k = c·I_base/Z(pu)。各段以「接自盤體（變壓器）」下拉選擇上游，下游名稱手動輸入並可供後段引用（樹狀串接，支援同一盤體分接多條下游）。馬達倒灌全系統填一筆群組，掛第一低壓盤，下游各盤沿用原值（保守，不衰減）。導體電阻統一採 20°C 基準；內建匯流排表值按 R20 使用，若實際型錄為其他溫度或運轉狀態阻抗，不得直接視為 R20。"
       />
 
       <div className="mb-6">
@@ -314,17 +314,17 @@ export default function ShortCircuitSection() {
                                 <NumberField label="基準電壓（線）" unit="V" value={seg.voltageV} onChange={(v) => setSeg(group.id, seg.id, { voltageV: v })} />
                                 {seg.conductorId === 'custom' ? (
                                   <>
-                                    <NumberField label="自訂 R" unit="mΩ/m" value={seg.customROhmPerM * 1000} step={0.001} onChange={(v) => setSeg(group.id, seg.id, { customROhmPerM: v / 1000 })} />
+                                    <NumberField label="自訂 R（20°C）" unit="mΩ/m" value={seg.customROhmPerM * 1000} step={0.001} onChange={(v) => setSeg(group.id, seg.id, { customROhmPerM: v / 1000 })} />
                                     <NumberField label="自訂 X" unit="mΩ/m" value={seg.customXOhmPerM * 1000} step={0.001} onChange={(v) => setSeg(group.id, seg.id, { customXOhmPerM: v / 1000 })} />
                                   </>
                                 ) : (
                                   <div className="col-span-2">
-                                    <Label>資料庫阻抗</Label>
+                                    <Label>資料庫阻抗（20°C）</Label>
                                     <div className="h-11 px-3 flex items-center border border-neutral-200 bg-neutral-100 font-mono text-[12px] text-neutral-600 tabular-nums">
                                       {(() => {
                                         const c = conductorById(seg.conductorId);
                                         if (!c) return '—';
-                                        const { r, x } = conductorOhmPerM(c, MAX_TEMP_C[seg.insulation ?? 'XLPE']);
+                                        const { r, x } = conductorOhmPerM(c, SC_TEMP_C);
                                         return `R ${num(r * 1000, 4)} · X ${num(x * 1000, 4)} mΩ/m`;
                                       })()}
                                     </div>

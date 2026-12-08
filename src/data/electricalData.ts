@@ -140,9 +140,9 @@ export function conductorById(id: string): ConductorSpec | undefined {
 }
 
 // ============================================================
-// 導體電阻溫度修正（台灣慣例）
+// 導體電阻溫度修正
 //   電壓降：以 50°C 計算
-//   短路電流：以最高容許溫度計算（PVC 70°C、XLPE/FRCV 90°C）
+//   短路電流：以 20°C 資料基準計算，不另作高溫電阻加成
 //   R_T = R_20 × [1 + α(T − 20)]，銅 α = 0.00393 /°C
 // ============================================================
 
@@ -152,25 +152,19 @@ export const ALPHA_CU = 0.00393;
 /** 電壓降計算用之導體溫度（台灣慣例） */
 export const VD_TEMP_C = 50;
 
-/** 短路計算用之最高容許溫度 */
-export const MAX_TEMP_C = {
-  PVC: 70,
-  XLPE: 90,
-  FRCV: 90,
-} as const;
+/** 短路計算用之導體電阻基準溫度 */
+export const SC_TEMP_C = 20;
 
 /** 相對 20°C 之電阻倍率 */
 export function tempFactor(tempC: number, refC = 20): number {
   return 1 + ALPHA_CU * (tempC - refC);
 }
 
-/** 匯流排短路計算用之最高容許溫度（Class B 130°C） */
-export const BUSWAY_MAX_TEMP_C = 130;
-
 /**
  * 將導體阻抗統一換算為 Ω/m。
  * 電纜與匯流排皆依 tempC 做電阻溫度修正：
- *   壓降 50°C、短路最高容許溫度。
+ *   壓降 50°C、短路 20°C。
+ * 匯流排原始表值按 R20 資料基準使用；非 20°C 型錄值不得直接視為 R20。
  */
 export function conductorOhmPerM(c: ConductorSpec, tempC = 20): { r: number; x: number } {
   const f = tempFactor(tempC);

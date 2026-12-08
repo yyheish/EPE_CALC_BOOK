@@ -11,6 +11,7 @@ import {
   Document,
   Footer,
   HeadingLevel,
+  ImageRun,
   LevelFormat,
   PageBreak,
   PageNumber,
@@ -30,6 +31,9 @@ import { calcGroundNet } from '../calc/grounding';
 import { calcPFPanel, calcPFHV, PF_BEFORE, PF_LIGHT, PF_AFTER } from '../calc/powerFactor';
 import { calcRoom } from '../calc/illuminance';
 import { conductorById, WHOLE_UNIT_SPACE } from '../data/electricalData';
+import { actualSetting, calcRelay, calcTransformer, protectionHasContent, relayCurve, type CurvePoint } from '../calc/protection';
+import { buildTccSeries, drawTccChart } from '../calc/protectionChart';
+import { overviewParagraphs } from './overview';
 
 const FONT_EA = '標楷體';
 const FONT_LATIN = 'Times New Roman';
@@ -38,6 +42,7 @@ const FONT_MONO = 'Consolas';
 const n2 = (v: number) => (isFinite(v) ? v.toFixed(2) : '—');
 const n3 = (v: number) => (isFinite(v) ? v.toFixed(3) : '—');
 const n4 = (v: number) => (isFinite(v) ? v.toFixed(4) : '—');
+const nSetting = (v: number) => (isFinite(v) ? String(Number(v.toFixed(6))) : '—');
 
 function p(text: string, opts: { bold?: boolean; size?: number; mono?: boolean; align?: (typeof AlignmentType)[keyof typeof AlignmentType]; spaceAfter?: number } = {}) {
   return new Paragraph({
@@ -114,6 +119,23 @@ function gap() {
   return new Paragraph({ spacing: { after: 120 }, children: [] });
 }
 
+function chartPng(state: AppState): { data: Uint8Array; width: number; height: number } | null {
+  if (typeof document === 'undefined') return null;
+  const series = buildTccSeries(state.protection);
+  if (!series.length) return null;
+  const canvas = document.createElement('canvas');
+  drawTccChart(canvas, series, state.project.name);
+  const binary = atob(canvas.toDataURL('image/png').split(',')[1]);
+  return {
+    data: Uint8Array.from(binary, (c) => c.charCodeAt(0)),
+    width: canvas.width,
+    height: canvas.height,
+  };
+}
+function pointRows(points: CurvePoint[]): string[][] {
+  return points.map((p, i) => [String(i + 1), n2(p.i), String(p.t)]);
+}
+
 export async function buildDocx(state: AppState): Promise<Blob> {
   const { project, scGroups, vd, pf, pfHV, grNets, rooms } = state;
 
@@ -185,13 +207,15 @@ export async function buildDocx(state: AppState): Promise<Blob> {
     new Paragraph({ children: [new PageBreak()] })
   );
 
-  // ================= 工程概要及說明（留白，供技師手填） =================
+  // ================= 工程概要及說明 =================
   children.push(h1('一、工程概要及說明'));
+  overviewParagraphs(state).forEach((line) => children.push(p(line, { size: 24, spaceAfter: 180 })));
 
   // ================= 一、短路電流 =================
   children.push(h1('二、短路電流計算', true));
   children.push(p('1. 計算依據：IEC 60909-0，全標么（per-unit）制計算。電網阻抗 Z_Q(pu) = S_base/S″kQ；線路 Z(pu) = Z(Ω)×S_base/V_base²；變壓器 Z_T(pu) = %Z/100×S_base/S_rT（K_T 修正可選）。', { size: 22 }));
   children.push(p('2. 計算方法：I″k = c·I_base/Z_total(pu)，三相系統 I_base = S_base/(√3·V_fault)，單相系統 I_base = S_base/V_fault。馬達群貢獻 I″k_M = c·I_base/Z_M，Z_M = 1/(I_LR/I_rM)×S_base/S_M，與電網側相加（保守，掛載點下游不衰減）。高壓側計及全場馬達時，Z_M 另串聯最大變壓器阻抗 Z_T = %Z/100×S_base/S_rT（簡化保守等效）。台電低壓供電案件，受電點前之台電配電變壓器阻抗依選定供電方案內建，自變壓器二次側起算。', { size: 22 }));
+  children.push(p('3. 導體電阻溫度基準：電纜與匯流排均採 20°C 電阻，不另作高溫加成；自訂 R 亦應輸入 20°C 數值。內建匯流排表值按 R20 資料基準使用；若實際廠牌型錄僅提供其他溫度或運轉狀態阻抗，應先確認資料基準，不得直接視為 R20。', { size: 22 }));
 
   scResults.forEach(({ group, result }, gi) => {
     const s = group.settings;
@@ -673,9 +697,87 @@ export async function buildDocx(state: AppState): Promise<Blob> {
     );
   });
 
-  // ================= 七、保護協調（高壓供電案件，留白供技師填寫） =================
-  if (scGroups.some((g) => g.name.startsWith('高壓箱體'))) {
+  // ================= 七、保護協調 =================
+  if (protectionHasContent(state.protection)) {
+    const pc = state.protection;
     children.push(h1('七、保護協調', true));
+    children.push(p('1. 計算依據：廠商保護協調活頁簿之 CO、LCO、變壓器 ANSI／Inrush、台電電驛與熔絲資料。反時限公式 td(I) = {k/[(I/Is)^α−1]}×Lever/β；定時限 DT／DMT／Definite 之分母不減 1。台電電驛採 t = TDS×[B＋A/((I/Is)^p−1)]。', { size: 22 }));
+    children.push(p('2. CT比值＝CT一次側／CT二次側；Tc＝Load×(L%/100)/(√3×Vt×CT比值)。圖中電流為換算側值，基準側＝換算側×Vt/Vb。瞬跳段依原表加 0.0000001 秒作繪圖區隔。所有設定範圍僅供核對，送審前仍須以實際原廠手冊與台電核定資料確認。', { size: 22 }));
+    const png = chartPng(state);
+    if (png) children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 180 }, children: [new ImageRun({ type: 'png', data: png.data, transformation: { width: 650, height: Math.round(650 * png.height / png.width) } })] }));
+    children.push(h2('7.1 台電側保護資料'));
+    children.push(dataTable(['項目', '設定／數值'], [
+      ['配電方式／電壓', `${pc.supplyMethod === 'overhead' ? '架空線路' : '地下配線'}／${pc.supplyVoltage} kV`],
+      ['契約容量', pc.contractKW > 0 ? `${pc.contractKW} kW` : '未輸入'],
+      ['台電熔絲鏈', pc.fuse],
+      ['台電電驛', pc.tpcRelay.enabled ? `${pc.tpcRelay.name}；CT ${pc.tpcRelay.ctPrimary}/${pc.tpcRelay.ctSecondary}A；${pc.tpcRelay.curve}；Lever=${pc.tpcRelay.lever}；I>=${pc.tpcRelay.pickup || '未設定'}A；I>>=${pc.tpcRelay.i2 || '未設定'}A；t>>=${pc.tpcRelay.t2}s` : '未啟用'],
+    ], [30, 70]));
+    const activeTr = pc.transformers.map((t, i) => ({ t, i })).filter((x) => x.t.enabled);
+    activeTr.forEach(({ t, i }) => {
+      const r = calcTransformer(t);
+      children.push(h2(`7.2.${i + 1} ${t.name || `變壓器${i + 1}`} ANSI／Inrush／破壞曲線`, true));
+      children.push(dataTable(['項目', '基準側', '換算側'], [
+        ['容量／電壓', `${t.kva} kVA／${t.vbKV} kV`, `${t.kva} kVA／${t.vtKV} kV`],
+        ['一次額定電流 Ib', `${n2(r.ratedBaseA)} A`, `${n2(r.ratedConvertedA)} A`],
+        ['ANSI Point（16.6倍）', `${n2(r.ansiBaseA)} A`, `${n2(r.ansiConvertedA)} A`],
+        [`接法調整（×${t.connection}）`, `${n2(r.adjustedBaseA)} A`, `${n2(r.adjustedConvertedA)} A`],
+        [`Inrush Point（${t.inrushMultiple}倍／0.1s）`, `${n2(r.inrushBaseA)} A`, `${n2(r.inrushConvertedA)} A`],
+      ], [40, 30, 30]));
+      children.push(gap());
+      children.push(dataTable(['時間 s', '倍數', '基準側電流 A', '換算側電流 A'], r.damageBase.map((x, k) => [String(x.t), String([14.3, 16.6, 20, 25][k]), n2(x.i), n2(r.damageConverted[k].i)])));
+    });
+    const activeRelays = pc.relays.map((relay, i) => ({ relay, i })).filter((x) => x.relay.enabled);
+    activeRelays.forEach(({ relay, i }) => {
+      const r = calcRelay(relay), co = relayCurve(relay.brand, relay.coCurve), lco = relayCurve(relay.brand, relay.lcoCurve);
+      children.push(h2(`7.3.${i + 1} ${relay.name || `電驛${i + 1}`} CO／LCO 保護設定`, true));
+      children.push(p(`廠牌型號：${relay.brand} ${r.model.label}`, { bold: true, size: 22 }));
+      children.push(dataTable(['項目', '數值'], [
+        ['預定負載／負載百分比', `${relay.loadKVA} kVA／${relay.loadPct}%`],
+        ['Vb／Vt', `${relay.vbKV}／${relay.vtKV} kV`],
+        ['CT／CT比', `${relay.ctPrimary}/${relay.ctSecondary} A／${n2(r.ctRatio)}`],
+        ['Tc（計算分接頭）', `${n2(r.tc)} A`],
+        ['CO 曲線／Lever', `${relay.coCurve}／${relay.coLever}`],
+        ['I>／Is', `${relay.coPickup} A／${n2(r.isA)} A（一次側）`],
+        ['I>>／IIT／t>>', relay.coI2 ? `${relay.coI2} A／${n2(r.iitA)} A／${nSetting(relay.coT2)} s` : '未設定'],
+        ['I>>>／IIT2／t>>>', relay.coI3 ? `${relay.coI3} A／${n2(r.iit2A)} A／${nSetting(relay.coT3)} s` : '未設定'],
+        ...(relay.brand === 'Schneider_S' ? [['最小動作電流', `${n2(1.2 * r.isA)} A（1.2×Is）`]] : []),
+      ], [38, 62]));
+      children.push(gap());
+      const ps = actualSetting(relay.coPickup, relay.brand, relay.ctSecondary), i2s = actualSetting(relay.coI2, relay.brand, relay.ctSecondary);
+      children.push(dataTable(['實際設定項目', '設定值', '原表範圍／備註'], [
+        [r.settings.ctLabel, `${relay.ctPrimary} (/ ${relay.ctSecondary}A)`, '依型號設定 CT 比'],
+        [r.settings.pickupLabel, `${nSetting(ps.value)}${ps.unit}`, r.settings.co.pickup],
+        [r.settings.leverLabel, String(relay.coLever), r.settings.co.lever],
+        [r.settings.i2Label, relay.coI2 ? `${nSetting(i2s.value)}${i2s.unit}` : '未設定', r.settings.co.i2],
+        ['t>>', `${nSetting(relay.coT2)} s`, r.settings.co.t2],
+        ['CURVE', relay.coCurve, `${r.settings.co.curves}；k=${co?.k ?? '—'}，α=${co?.alfa ?? '—'}，β=${co?.beta ?? '—'}`],
+      ], [32, 22, 46]));
+      children.push(gap());
+      children.push(dataTable(['I/Is', '基準側 A', '換算側 A', '時間 s'], r.coCheckpoints.map((x) => [String(x.multiple), x.baseA === null ? '—' : n2(x.baseA), x.convertedA === null ? '—' : n2(x.convertedA), x.timeS === null ? '—' : x.timeS.toFixed(6)])));
+      if (relay.lcoEnabled) {
+        children.push(p('LCO 接地／低電流過電保護', { bold: true, size: 24 }));
+        const p0 = actualSetting(relay.lcoPickup, relay.brand, relay.ct0Secondary, true), i02 = actualSetting(relay.lcoI2, relay.brand, relay.ct0Secondary, true);
+        children.push(dataTable(['項目', '設定／結果'], [
+          ['CT0／CT0比', `${relay.ct0Primary}/${relay.ct0Secondary} A／${n2(r.ct0Ratio)}`],
+          ['LCO 曲線／Lever', `${relay.lcoCurve}／${relay.lcoLever}；k=${lco?.k ?? '—'}，α=${lco?.alfa ?? '—'}，β=${lco?.beta ?? '—'}`],
+          [`${r.settings.lcoPickupLabel}／Is0`, `${nSetting(p0.value)}${p0.unit}／${n2(r.is0A)} A（一次側）`],
+          [`${r.settings.lcoI2Label}／IIT0／t0>>`, relay.lcoI2 ? `${nSetting(i02.value)}${i02.unit}／${n2(r.iit0A)} A／${nSetting(relay.lcoT2)} s` : '未設定'],
+          ...(relay.brand === 'Schneider_S' ? [['最小動作電流', `${n2(1.2 * r.is0A)} A（1.2×Is0）`]] : []),
+        ], [40, 60]));
+        children.push(gap());
+        children.push(dataTable(['I0/Is0', '基準側 A', '換算側 A', '時間 s'], r.lcoCheckpoints.map((x) => [String(x.multiple), x.baseA === null ? '—' : n2(x.baseA), x.convertedA === null ? '—' : n2(x.convertedA), x.timeS === null ? '—' : x.timeS.toFixed(6)])));
+      }
+      if (r.warnings.length) children.push(p(`設定核對提醒：${r.warnings.join('；')}`, { size: 20 }));
+    });
+    const sibaRows = pc.siba.map((s, i) => ({ s, i })).filter((x) => x.s.rating > 0).map(({ s, i }) => [String(i + 1), `${s.rating} A`, s.name || `SIBA熔絲${i + 1}`]);
+    if (sibaRows.length) { children.push(h2('7.4 SIBA 保護熔絲', true)); children.push(dataTable(['組別', '額定', 'LBS盤代號／名稱'], sibaRows)); }
+    const manuals = pc.manualCurves.map((c, i) => ({ c, i })).filter((x) => x.c.enabled && x.c.points.some((pt) => pt.i > 0 && pt.t > 0));
+    manuals.forEach(({ c, i }) => {
+      children.push(h2(`7.5.${i + 1} 自訂曲線－${c.name || `曲線${i + 1}`}`, true));
+      children.push(dataTable(['負載', 'In', 'I>', 'I>>', 'CT', 't>'], [[c.load, c.ratedCurrent, c.pickup, c.i2, c.ct, c.lever]]));
+      children.push(gap());
+      children.push(dataTable(['點位', '電流 A', '時間 s'], pointRows(c.points.filter((pt) => pt.i > 0 && pt.t > 0))));
+    });
   }
 
   // ================= 封底：另兩張封面（供列印三份） =================
@@ -723,6 +825,21 @@ export async function buildDocx(state: AppState): Promise<Blob> {
     ],
   });
 
+  return Packer.toBlob(doc);
+}
+
+export async function buildOverviewDocx(state: AppState): Promise<Blob> {
+  const doc = new Document({
+    creator: state.project.engineer || '電機技師計算書系統',
+    title: `${state.project.name} 工程概要及說明`,
+    styles: { default: { document: { run: { size: 24, font: { ascii: FONT_LATIN, hAnsi: FONT_LATIN, eastAsia: FONT_EA } } } } },
+    sections: [{ properties: {}, children: [
+      h1('工程概要及說明'),
+      p(`工程名稱：${state.project.name}`, { bold: true }),
+      p(`工程地點：${state.project.location}`),
+      ...overviewParagraphs(state).map((line) => p(line, { spaceAfter: 180 })),
+    ] }],
+  });
   return Packer.toBlob(doc);
 }
 

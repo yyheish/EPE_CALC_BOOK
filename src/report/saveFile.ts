@@ -1,5 +1,6 @@
 import { defaultState, type AppState } from '../state/AppState';
 import { downloadBlob } from './buildDocx';
+import { normalizeProtection } from '../calc/protection';
 
 /** 存檔格式識別與版本，供日後載入時判斷相容性 */
 export const SAVE_FORMAT = 'ee-calc-book';
@@ -84,5 +85,7 @@ export function parseSaveFile(text: string): AppState {
     pfHV: s.pfHV ?? null,
     grNets: Array.isArray(s.grNets) ? s.grNets : defaultState.grNets,
     rooms: Array.isArray(s.rooms) ? s.rooms : defaultState.rooms,
+    overview: { ...defaultState.overview, ...(s.overview ?? {}) },
+    protection: normalizeProtection(s.protection),
   };
 }

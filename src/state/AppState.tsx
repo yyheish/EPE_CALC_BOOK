@@ -6,6 +6,23 @@ import type { PFPanel, PFHVConfig } from '../calc/powerFactor';
 import type { GroundNet } from '../calc/grounding';
 import { newGroundNet } from '../calc/grounding';
 import type { RoomInput } from '../calc/illuminance';
+import { defaultProtection, normalizeProtection, type ProtectionState } from '../calc/protection';
+
+export interface EngineeringOverview {
+  mode: 'auto' | 'custom';
+  buildingUse: string;
+  floors: string;
+  totalArea: string;
+  designScope: string;
+  powerSupply: string;
+  distribution: string;
+  protection: string;
+  grounding: string;
+  lighting: string;
+  emergency: string;
+  other: string;
+  customText: string;
+}
 
 export interface ProjectInfo {
   name: string;
@@ -66,6 +83,8 @@ export interface AppState {
   pfHV: PFHVConfig | null; // 高壓側集中補償（全案僅一組，null=未啟用）
   grNets: GroundNet[];
   rooms: RoomInput[];
+  overview: EngineeringOverview;
+  protection: ProtectionState;
 }
 
 const today = new Date().toISOString().slice(0, 10);
@@ -219,6 +238,12 @@ export const defaultState: AppState = {
       standardLabel: '辦公室（一般）',
     },
   ],
+  overview: {
+    mode: 'auto', buildingUse: '', floors: '', totalArea: '',
+    designScope: '高低壓配電、變電站、照明、插座、動力、接地及防雷等電氣系統設計。',
+    powerSupply: '', distribution: '', protection: '', grounding: '', lighting: '', emergency: '', other: '', customText: '',
+  },
+  protection: defaultProtection,
 };
 
 const STORAGE_KEY = 'ee-calc-book-state-v13';
@@ -278,6 +303,8 @@ function loadState(): AppState {
         ...r,
         areaM2: r.areaM2 ?? r.lengthM * r.widthM,
       })),
+      overview: { ...defaultState.overview, ...(parsed.overview ?? {}) },
+      protection: normalizeProtection(parsed.protection),
     };
   } catch {
     return defaultState;
