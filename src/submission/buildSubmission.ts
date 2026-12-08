@@ -128,6 +128,7 @@ export async function buildSubmissionFiles(state: AppState): Promise<SubmissionF
   const hv = s.voltageLevel === 'HV';
   const base: Record<string, string> = {
     '{{PROJECT}}': p.name || '',
+    '{{LOCATION}}': p.location || '',
     '{{OWNER}}': p.owner || '',
     '{{ENGINEER}}': p.engineer || '',
     '{{LICENSE}}': p.licenseNo || '',
