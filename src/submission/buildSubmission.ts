@@ -101,7 +101,7 @@ function zip(entries: Entry[]): Blob {
   ev.setUint16(10, entries.length, true);
   ev.setUint32(12, csize, true);
   ev.setUint32(16, offset, true);
-  return new Blob([...locals, ...centrals, eocd], {
+  return new Blob([...locals, ...centrals, eocd] as unknown as BlobPart[], {
     type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   });
 }
