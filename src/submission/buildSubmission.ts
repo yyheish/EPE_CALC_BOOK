@@ -13,6 +13,7 @@ import {
   Table,
   TableCell,
   TableRow,
+  TableLayoutType,
   TextRun,
   WidthType,
 } from 'docx';
@@ -319,7 +320,7 @@ function checklistTable(lv: Lv, s: SubmissionInfo): Table {
     );
   }
 
-  return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: BORDER, rows });
+  return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: BORDER, layout: TableLayoutType.FIXED, rows });
 }
 
 // ---------------- 認定表 ----------------
@@ -360,7 +361,7 @@ function recognitionTable(lv: Lv, s: SubmissionInfo, trKVA: number): Table {
   add('2', '依〝認定標準〞第五條第二款：六層以上之建築物用電設備。', s.sixFloors, false);
   add('3', '依〝認定標準〞第六條：其他法令另定有電業設備工程及用戶用電設備工程之電機技師或相關專業技師設計監造之範圍者，並應依其規定辦理：', false, false);
 
-  return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: BORDER, rows });
+  return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: BORDER, layout: TableLayoutType.FIXED, rows });
 }
 
 function trTotal(state: AppState): number {
@@ -393,7 +394,7 @@ export async function buildCoverDocx(state: AppState): Promise<Blob> {
       new TableRow({ children: [cell('傳真', { bold: true, width: 22 }), cell(s.fax || '', { width: 78 })] }),
       new TableRow({ children: [cell('聯絡人', { bold: true, width: 22 }), cell(s.contact || '', { width: 78 })] }),
     ];
-    children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: BORDER, rows }));
+    children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: BORDER, layout: TableLayoutType.FIXED, rows }));
     children.push(P('', { spacing: 240 }));
     children.push(P(`圖說編號：第 ${vol} 冊　共 ______ 冊`, { size: 24 }));
     children.push(P('', { spacing: 160 }));
@@ -458,7 +459,7 @@ export async function buildAuditDocx(state: AppState): Promise<Blob> {
     new TableRow({ children: [cell('總樓地板面積', { bold: true, width: 20 }), cell(s.floorArea || '', { width: 80 })] }),
     new TableRow({ children: [cell('聯絡電話', { bold: true, width: 20 }), cell(s.phone || '', { width: 80 })] }),
   ];
-  children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: BORDER, rows }));
+  children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: BORDER, layout: TableLayoutType.FIXED, rows }));
   children.push(P('', { spacing: 100 }));
   children.push(P('本案電力工程設計資料，由本電機技師依法簽證負責。', { size: 22 }));
   children.push(P(`${box(true)}本電力工程圖說同意由電機技師公會審驗　　${box(false)}本電力工程圖說逕送電業審驗`, { size: 20 }));
@@ -473,7 +474,7 @@ export async function buildAuditDocx(state: AppState): Promise<Blob> {
     new TableRow({ children: ['普高變壓器容量', '', '', '', ''].map((t, i) => cell(t, { width: 20, align: i === 0 ? undefined : AlignmentType.CENTER })) }),
     new TableRow({ children: ['特高變壓器容量', '', '', '', ''].map((t, i) => cell(t, { width: 20, align: i === 0 ? undefined : AlignmentType.CENTER })) }),
   ];
-  children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: BORDER, rows: trRows }));
+  children.push(new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: BORDER, layout: TableLayoutType.FIXED, rows: trRows }));
   children.push(P('', { spacing: 100 }));
   children.push(P('審查項目（由公會填寫）', { bold: true, size: 20 }));
   const items = [
